@@ -1,16 +1,14 @@
 import path from "node:path";
 
-/** Base URL of the local llama.cpp OpenAI-compatible server. */
-export const LLAMA_BASE_URL = process.env.LLAMA_BASE_URL ?? "http://localhost:8080/v1";
+/** Base URL of the user-simulator endpoint (OpenAI-compatible). */
+export const LLAMA_BASE_URL = process.env.LLAMA_BASE_URL;
 
-/** Base URL of the Hugging Face router, OpenAI-compatible endpoint. */
-export const HF_ROUTER_BASE_URL = "https://router.huggingface.co/v1";
+/** Base URL of the agent endpoint (OpenAI-compatible). */
+export const AGENT_BASE_URL = process.env.AGENT_BASE_URL;
 
-/** Local models served via llama.cpp. */
+/** User-simulator model IDs (served on the user endpoint). */
 export const LOCAL_MODELS: string[] = [
-	"ggml-org/Qwen3.6-27B-GGUF:Q8_0",
-	"ggml-org/Qwen3.6-35B-A3B-MTP-GGUF:Q8_0",
-	"ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0",
+	"qwen/qwen3-8b",
 ];
 
 /** Where cloned source repos live. */

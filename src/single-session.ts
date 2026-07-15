@@ -12,19 +12,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	type HfRepo,
-	HF_ROUTER_BASE_URL,
+	AGENT_BASE_URL,
 	LLAMA_BASE_URL,
-	LOCAL_MODELS,
 	MAX_NUMBER_OF_TURNS_PER_SESSION,
 	PATH_REPOS,
 	PATH_SESSIONS,
 } from "./constants.ts";
 
-/** The coding agent is served by the Hugging Face router, authenticated via `HF_TOKEN`. */
-const AGENT_PROVIDER = "huggingface";
+/** The coding agent provider name. */
+const AGENT_PROVIDER = "runpod";
 
-/** Remotely hosted open model backing the coding agent (hardcoded for now). */
-const AGENT_MODEL_ID = "deepseek-ai/DeepSeek-V4-Pro";
+/** Model ID on the agent endpoint (read from env). */
+const AGENT_MODEL_ID = process.env.AGENT_MODEL_ID;
+
+/** Fixed user-simulator model ID. */
+const USER_MODEL_ID = "qwen/qwen3-8b";
 
 /** Default Pi coding-agent tools. */
 export const AGENT_TOOLS = ["read", "write", "edit", "bash"];
@@ -74,17 +76,19 @@ async function createEmptyResourceLoader(
  * is persisted under `dataset/sessions/<repo>/`.
  */
 export async function createRespondingAgent(modelId: string, repo: HfRepo) {
-	if (!process.env.HF_TOKEN) {
-		throw new Error("HF_TOKEN is not set — required to reach the Hugging Face provider.");
+	if (!AGENT_BASE_URL) {
+		throw new Error("AGENT_BASE_URL is not set — provide the agent endpoint URL (e.g. https://api.runpod.ai/v2/<endpoint_id>/openai/v1).");
+	}
+	const apiKey = process.env.RUNPOD_API_KEY;
+	if (!apiKey) {
+		throw new Error("RUNPOD_API_KEY is not set — required to reach the agent endpoint.");
 	}
 	const cwd = path.join(PATH_REPOS, repo);
 	const authStorage = AuthStorage.create();
 	const modelRegistry = ModelRegistry.create(authStorage);
-	// The router model IDs picked by `pick-remote-models` (see `remote-models.md`) are not in
-	// pi's built-in `huggingface` catalog, so register the picked model against the HF router.
 	modelRegistry.registerProvider(AGENT_PROVIDER, {
-		baseUrl: HF_ROUTER_BASE_URL,
-		apiKey: process.env.HF_TOKEN,
+		baseUrl: AGENT_BASE_URL,
+		apiKey,
 		api: "openai-completions",
 		models: [
 			{
@@ -123,12 +127,15 @@ export async function createRespondingAgent(modelId: string, repo: HfRepo) {
  * an empty resource loader, and no persistence.
  */
 export async function createUserAgent(modelId: string) {
+	if (!LLAMA_BASE_URL) {
+		throw new Error("LLAMA_BASE_URL is not set — provide the user-simulator endpoint URL (e.g. https://api.runpod.ai/v2/<endpoint_id>/openai/v1).");
+	}
 	const cwd = process.cwd();
 	const authStorage = AuthStorage.create();
 	const modelRegistry = ModelRegistry.create(authStorage);
 	modelRegistry.registerProvider(USER_PROVIDER, {
 		baseUrl: LLAMA_BASE_URL,
-		apiKey: "no-key", // llama-server ignores auth, but a key is required to register custom models
+		apiKey: process.env.RUNPOD_API_KEY || "no-key",
 		api: "openai-completions",
 		models: [
 			{
@@ -233,11 +240,14 @@ export async function runSession({
 
 // Run a single example session only when this file is executed directly, not when imported.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+	if (!AGENT_MODEL_ID) {
+		throw new Error("AGENT_MODEL_ID is not set — provide the model ID (e.g. qwen/qwen3-8b).");
+	}
 	const sessionFile = await runSession({
 		agentModelId: AGENT_MODEL_ID,
-		userModelId: LOCAL_MODELS[0],
+		userModelId: USER_MODEL_ID,
 		repo: AGENT_REPO,
-		startingPrompt: "What are the main characteristics of this codebase?",
+		startingPrompt: `${AGENT_REPO}: What are the main characteristics of this codebase?`,
 	});
 	console.log(`\n\nTrace saved to ${sessionFile}`);
 }
